@@ -1,0 +1,7 @@
+PICM-*
+*.pdf
+*.json
+.DS_Store
+__pycache__/
+backend/
+check*.cjs
