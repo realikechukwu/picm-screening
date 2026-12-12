@@ -35,7 +35,43 @@ function standardReview(pack){
  const missing=(p,t)=>records(p,t).filter(({r,i})=>r.some((field,c)=>field==='Not yet extracted'&&!state(p,t)[i+'-'+c]?.trim())).length
  const count=p=>titles.slice(0,8).filter((_,i)=>status(p,i)===2).length
  const value=(r,i,c,t=j)=>state(paper,t)[i+'-'+c]?.trim()||r[c]
+ const dataset='picm-62-bdfcb76'
+ let message='Keep this browser as a local backup. Sync before switching devices and after editing.'
+ async function syncReview(){
+  const el=root.querySelector('#saveState'), button=root.querySelector('[data-act=stdsync]')
+  button.disabled=true
+  const original=JSON.stringify(cache), keyRev=key+'-'+dataset
+  let meta
+  const unchanged=()=>root.isConnected&&user?.id===1&&!paper&&JSON.stringify(cache)===original&&
+    (localStorage.getItem(key)||original)===original
+  try{
+   meta=JSON.parse(localStorage.getItem(keyRev)||'{}')
+   const remote=await resource('extractionState',{dataset})
+   if(!unchanged())throw Error('Review changed during sync. Reopen Extraction and try again.')
+   const saved=JSON.stringify(remote.payload)
+   const empty=!Object.keys(cache).some(k=>/^\d+-\d$/.test(k))
+   let rev=remote.revision
+   if(saved===original||empty&&!remote.payload){
+    message=rev?'Already synced · revision '+rev:'No corrections to sync yet.'
+   }else if(remote.payload&&(empty||original===meta.snapshot)&&rev!==(meta.rev||0)){
+    cache=remote.payload
+    if(!persist()){cache=JSON.parse(original);return}
+    message='Loaded revision '+rev
+   }else if(rev!==(meta.rev||0)){
+    throw Error('Both copies have changes. Export Excel for reconciliation. Neither copy was replaced.')
+   }else{
+    const result=await resource('extractionState',{dataset,base:rev,payload:JSON.parse(original)})
+    rev=result.revision
+    if(!unchanged())throw Error('Saved earlier edits. Reopen Extraction to check recent edits.')
+    message='Saved privately · revision '+rev
+   }
+   localStorage.setItem(keyRev,JSON.stringify({rev,snapshot:JSON.stringify(cache)}))
+   grid()
+  }catch(err){message=err.message;el.textContent=message}
+  finally{button.disabled=false}
+ }
  function persist(){
+  message='Changes on this device. Sync before switching devices.'
   try{localStorage.setItem(key,JSON.stringify(cache));return true}catch{toast('Browser storage unavailable. Export before leaving.');return false}
  }
  function grid(){
@@ -43,7 +79,8 @@ function standardReview(pack){
   const n=queue.filter(p=>count(p)===8).length
   root.innerHTML=`<div class="row"><h2>${n} of ${queue.length} checked</h2>${btn('stdexport','Excel ↓','black')}</div>
   <progress value="${n}" max="${queue.length}"></progress>
-  <p class="muted">${queue.filter(p=>order(p)<100).length} AI drafts · 8 sections per paper · Eligibility separate<br>A dot after AI marks unextracted fields.<br>Drafts may have gaps. Check the PDF before accepting a value.<br>Changes stay in this browser. Export to keep a copy.</p>
+  <p class="muted">${queue.filter(p=>order(p)<100).length} AI drafts · 8 sections per paper · Eligibility separate<br>A dot after AI marks unextracted fields.<br>Drafts may have gaps. Check the PDF before accepting a value.<br>${local?'Changes stay in this browser. Export to keep a copy.':'Private sync is manual. Excel exports include local changes.'}</p>
+  ${local?'':btn('stdsync','Sync corrections','light')+'<p id="saveState" role="note">'+esc(message)+'</p>'}
   <div class="xlegend">${states.map((x,k)=>`<span class="xs${k}">${x}</span>`).join('')}</div>
   <label><input type="checkbox" id="gaps" style="width:auto"> Only papers with unextracted fields</label>
   <details><summary>Review analysis eligibility</summary><div class="fastanalysis">${queue.map((p,k)=>order(p)<100?`<button data-k="${k}" data-t="8">${name(p)}</button>`:'').join('')}</div>
@@ -206,6 +243,7 @@ function standardReview(pack){
    if(j===8)return grid()
    j++;return detail()
   }
+  if(a==='stdsync'&&!local)return syncReview()
   if(a==='stdexport'){
    b.disabled=true
    try{await exportReview(pack,queue,cache,status)}catch(err){toast(err.message)}finally{b.disabled=false}
