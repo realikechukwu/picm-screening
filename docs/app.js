@@ -34,6 +34,31 @@ async function sync(data={},key=code){
  if(id===serial)user=value
 }
 let step=0,mediaUrl=''
+const proposed=`<h2>ECG predictors of pacing-induced cardiomyopathy after right ventricular pacing</h2>
+ <p><b>Background.</b> Can the surface ECG help identify which patients will develop PICM after permanent RV pacing?</p>
+ <p><b>Objective.</b> Identify predictive ECG features, how well they distinguish outcomes and how reliable the evidence is.</p>
+ <p><b>Methods.</b> Rapid review of PubMed through 25 November 2026 plus citation searches. Group studies by ECG timing and assess study bias and model validation.</p>
+ <p><b>Results to report.</b> Summarise study and patient counts, PICM definitions, associations and discrimination for native, first paced and later ECGs. Report concurrent findings separately.</p>
+ <p><b>Conclusion to address.</b> Which features have evidence for prediction in independent patients? Where is validation still needed?</p>`
+const includeRules=`<h3>Include when all five apply</h3>
+ <p><b>Population.</b> Adults ≥18 with permanent conventional RV pacing, including leadless. Mixed cohorts require extractable adult RV results. Any baseline LVEF.</p>
+ <p><b>Predictor.</b> Native or paced surface ECG features, including QRS duration, axis, morphology, area, serial change, or a model with an ECG input. Intracardiac signals alone do not qualify.</p>
+ <p><b>Analysis.</b> Relate each patient’s ECG to their LV outcome within the RV group. Even a single ECG comparison by outcome group counts. Arm averages and baseline descriptions alone are insufficient.</p>
+ <p><b>Outcome.</b> Incident PICM by study definition or new LV systolic dysfunction or LVEF decline after pacing. HF admission or CRT upgrade alone is insufficient.</p>
+ <p><b>Design.</b> Cohort, nested case-control, case-cohort, case-control per reader instructions, or trial secondary analysis. Exclude case reports, reviews, opinion, nonhuman studies, simulation and transient pacing.</p>
+ <h3>Classify by timing</h3><p><b>Prognosis</b> requires ECG before the outcome. Use <b>companion</b> for concurrent, later or uncertain timing. Use <b>Maybe</b> only if eligibility cannot be settled from the report.</p>
+ `
+const excludeRules=`<h3>Exclude by the first applicable reason</h3><ol>${reasons.map(r=>'<li>'+r+'</li>').join('')}</ol><p>CRT or CSP comparisons need an eligible ECG analysis within the RV-paced group.</p>`
+function reminders(){
+ return '<div class="reminders">'+[['Inclusion criteria',includeRules],['Exclusion criteria',excludeRules],['Proposed abstract',proposed]].map(([title,text])=>
+   `<details><summary>${title}<span></span></summary><div class="inside">${text}</div></details>`).join('')+'</div>'
+}
+function brief(p){
+ if(!p.abstract)return '<p class="muted">No PubMed abstract available. See the full text.</p>'
+ if(!p.brief)return btn('abstract',esc(p.abstract),'snippet')
+ return '<div class="brief">'+p.brief.map((line,n)=>line?
+ `<button type="button" data-act="expand" aria-expanded="false"><b>${['Intro','Methods','Findings'][n]}</b><span>${esc(line)}</span></button>`:'').join('')+'</div>'
+}
 function guide(){
  const first=step===1
  main.innerHTML=`<section class="guide"><small>REVIEWER GUIDE · ${step} / 2</small>
@@ -44,12 +69,7 @@ function guide(){
  <article><h2>Exclude</h2><p>Choose the first applicable reason in this order.</p><ol>${reasons.map(r=>'<li>'+r+'</li>').join('')}</ol>
  <p>Group averages across pacing arms, an intracardiac signal alone or heart failure admission alone do not qualify.</p></article>
  <p><b>Maybe</b> means the report can’t settle eligibility. Note what’s missing. Use Criteria for the full rules.</p>`:
- `<article><h2>ECG predictors of pacing-induced cardiomyopathy after right ventricular pacing</h2>
- <p><b>Background.</b> Can the surface ECG help identify which patients will develop PICM after permanent RV pacing?</p>
- <p><b>Objective.</b> Identify predictive ECG features, how well they distinguish outcomes and how reliable the evidence is.</p>
- <p><b>Methods.</b> Rapid review of PubMed through 25 November 2026 plus citation searches. Group studies by ECG timing and assess study bias and model validation.</p>
- <p><b>Results to report.</b> Summarise study and patient counts, PICM definitions, associations and discrimination for native, first paced and later ECGs. Report concurrent findings separately.</p>
- <p><b>Conclusion to address.</b> Which features have evidence for prediction in independent patients? Where is validation still needed?</p></article>
+ `<article>${proposed}</article>
  <article><h2>As you screen</h2><p>Find when the ECG was recorded and where it was tested against the LV outcome. Look for QRS duration and area, but retain other eligible ECG features and null findings.</p></article>`}
  <div class="row">${first?'':btn('guide',icon('back')+'Back','light')}${btn(first?'outline':'begin',first?'Planned abstract '+icon('right'):papers.length?'Return to screening':'Start screening','black wide')}</div><div id="fallback"></div></section>`
 }
@@ -104,6 +124,7 @@ function ask(p){
 }
 
 function start(){
+ papers.sort((a,b)=>(a.priority??3)-(b.priority??3))
  i=papers.findIndex(p=>!mine(p))
  if(i<0)i=0
  render()
@@ -132,15 +153,15 @@ function ai(p,open=false){
 function card(){
  const p=current(),v=mine(p)
  $('#view').innerHTML=`<article id="paper">
- <div class="row"><small>REPORT ${String(i+1).padStart(3,'0')} / ${papers.length}</small><div class="row"><button data-act="back" aria-label="Previous report">${icon('back')}</button><button data-act="next" aria-label="Next report">${icon('next')}</button></div></div>
- <h2>${esc(p.title)}</h2><p class="citation"><b>${esc(p.first_author)} et al.</b> · ${esc(p.year)}<br>${esc(p.journal)}</p>
+ <div class="row"><small>${p.priority<3?'CHECK FIRST':'REPORT'} · ${String(i+1).padStart(3,'0')} / ${papers.length}</small><div class="row"><button data-act="back" aria-label="Previous report">${icon('back')}</button><button data-act="next" aria-label="Next report">${icon('next')}</button></div></div>
+ <h2>${esc(p.title)}</h2>${brief(p)}<p class="citation"><b>${esc(p.first_author)} et al.</b> · ${esc(p.year)}<br>${esc(p.journal)}</p>
  <div class="row links">${btn('read',icon('book')+'Full text','black')}${p.abstract?btn('abstract','Abstract','light'):''}<a target="_blank" rel="noreferrer" href="https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/">PubMed ↗</a></div>
  ${local?'':`<div class="row extras">${btn('pdf','Original PDF ↗','light')}${btn('ask',icon('spark')+'Ask ChatGPT','light')}</div>`}
  ${v?`<p class="saved">You · ${esc(label(v))} · ${match(p,v)?'Agrees with AI':'Differs from AI'}</p>`:''}
  ${ai(p,!!v)}
  <textarea id="draft" rows="2" maxlength="3000" placeholder="Add a note or reason…" aria-label="Reviewer note">${esc(sessionStorage[draftKey()]??v?.note)}</textarea></article>
  <div class="decisions">${btn('exclude',icon('close')+'Exclude')}${btn('maybe',icon('maybe')+'Maybe')}${btn('include',icon('yes')+'Include','black')}</div>
- <center>${v?'Choose a decision to edit your review':'Swipe left to exclude · Swipe right to include'}</center>`
+ <center>${v?'Choose a decision to edit your review':'Swipe left to exclude · Swipe right to include'}</center>${reminders()}`
  $('#draft').oninput=e=>sessionStorage[draftKey()]=e.target.value
  let origin
  const el=$('#paper')
@@ -155,7 +176,7 @@ function draftKey(){return 'picm-draft-'+user.id+'-'+current().pmid}
 function decide(a){
  const p=current(),v=mine(p),inclusion=a==='include',exclude=a==='exclude'
  sheet(inclusion?'Include report':exclude?'Exclude report':'Awaiting clarification',`
- <form id="vote">
+ ${reminders()}<form id="vote">
  ${inclusion?[pro,comp].map(d=>`<label class="option"><input type="radio" name="decision" required value="${d}" ${v?.decision===d?'checked':''}><div>${d}<p>${d===pro?'ECG measured before the outcome.':'ECG concurrent, later or timing unclear.'}</p></div></label>`).join(''):
  exclude?`<label>First applicable exclusion reason<select required id="reason"><option value="">Choose a reason</option>${reasons.map((r,n)=>`<option value="${r}" ${v?.reason===r?'selected':''}>${n+1}. ${r}</option>`).join('')}</select></label>`:'<p>Use only when the full text cannot settle eligibility.</p>'}
  ${ai(p,true)}
@@ -179,8 +200,7 @@ function decide(a){
  if(local){user.votes=user.votes.filter(x=>x.pmid!==p.pmid).concat({...vote,reviewer:0,name:'Preview',updated:new Date().toISOString()});localStorage.picmPreview=JSON.stringify(user.votes)}
  else await sync({vote})
  sessionStorage.removeItem(draftKey());modal.close()
- const j=papers.findIndex((x,n)=>n>i&&!mine(x))
- i=j<0?papers.findIndex(x=>!mine(x)):j
+ i=papers.findIndex(x=>!mine(x))
  if(i<0){i=0;tab='Compare';filter='All';search=''}
  render();window.scrollTo(0,0);toast((local?'Saved locally':'Synced')+' · '+(match(p,vote)?'Agrees with AI':'Differs from AI'))
  }catch(err){toast('Save failed. '+err.message);b.disabled=false;b.textContent='Retry save'}
@@ -214,14 +234,7 @@ function exportCSV(){
 }
 function criteria(){
  sheet('Eligibility criteria',`<small>PROTOCOL V2 · 25 NOV 2026</small>
- <h3>Include when all five apply</h3>
- <p><b>Population.</b> Adults ≥18 with permanent conventional RV pacing, including leadless. Mixed cohorts require extractable adult RV results. Any baseline LVEF.</p>
- <p><b>Predictor.</b> Native or paced surface ECG features, including QRS duration, axis, morphology, area, serial change, or a model with an ECG input. Intracardiac signals alone do not qualify.</p>
- <p><b>Analysis.</b> Relate each patient’s ECG to their LV outcome within the RV group. Even a single ECG comparison by outcome group counts. Arm averages and baseline descriptions alone are insufficient.</p>
- <p><b>Outcome.</b> Incident PICM by study definition or new LV systolic dysfunction or LVEF decline after pacing. HF admission or CRT upgrade alone is insufficient.</p>
- <p><b>Design.</b> Cohort, nested case-control, case-cohort, case-control per reader instructions, or trial secondary analysis. Exclude case reports, reviews, opinion, nonhuman studies, simulation and transient pacing.</p>
- <h3>Classify by timing</h3><p><b>Prognosis</b> requires ECG before the outcome. Use <b>companion</b> for concurrent, later or uncertain timing. Use <b>Maybe</b> only if eligibility cannot be settled from the report.</p>
- <h3>Exclude by the first applicable reason</h3><ol>${reasons.map(r=>'<li>'+r+'</li>').join('')}</ol><p>CRT or CSP comparisons need an eligible ECG analysis within the RV-paced group.</p>`)
+ ${includeRules}${excludeRules}`)
 }
 function reader(p,abstract,locate=false){
  sheet(abstract?'Abstract':'Full text',`<b>${esc(p.first_author)} · ${esc(p.year)}</b> · <a target="_blank" rel="noreferrer" href="${p.doi?'https://doi.org/'+encodeURI(p.doi):'https://pubmed.ncbi.nlm.nih.gov/'+p.pmid+'/'}">Original article ↗</a>
@@ -256,6 +269,11 @@ modal.oncancel=e=>{if(busy)e.preventDefault()}
 document.onclick=e=>{
  const a=e.target.closest('[data-act]')?.dataset.act
  if(!a||busy)return
+ if(a==='expand'){
+ const button=e.target.closest('button')
+ button.setAttribute('aria-expanded',button.getAttribute('aria-expanded')!=='true')
+ return
+ }
  if(a==='close')return modal.close()
  if(a==='criteria')return criteria()
  if(a==='guide'||a==='outline'){modal.close();step=a==='guide'?1:2;render();window.scrollTo(0,0);return}

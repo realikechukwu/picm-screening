@@ -112,3 +112,20 @@ input[type=radio]{width:18px;accent-color:black}
 #answer{margin-top:15px}
 .pdfLink{display:block;margin:12px 0}
 iframe{width:100%;height:60dvh;border:0}
+.brief{border-block:1px solid var(--line);margin:14px 0;padding:4px 0}
+.brief button{display:grid;grid-template-columns:64px minmax(0,1fr) 7px;align-items:baseline;width:100%;font-weight:400;text-align:left;padding:9px 4px 9px 0;min-height:40px;line-height:1.5;font-size:14px}
+.brief button+button{border-top:1px solid #f2f2f2;border-radius:0}
+.brief span,.snippet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#414145}
+.snippet{display:block;width:100%;font-weight:400}
+.brief button:after{content:'';width:6px;height:6px;border:solid #777;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);align-self:center}
+.brief [aria-expanded=true] span{white-space:normal}
+.brief [aria-expanded=true]:after{transform:rotate(225deg)}
+.reminders{background:white;padding:0 15px;border:1px solid var(--line);border-radius:16px;margin:0 0 18px}
+.reminders details{margin:0;border:none}
+.reminders details+details{border-top:1px solid var(--line)}
+.reminders summary{min-height:44px}
+.reminders summary span:before{content:none}
+.reminders .inside p{margin:10px 0}
+.reminders h2,.reminders h3{font-size:16px;letter-spacing:0;margin:6px 0}
+.reminders li:first-letter{text-transform:uppercase}
+dialog .reminders{background:#fafafa}
