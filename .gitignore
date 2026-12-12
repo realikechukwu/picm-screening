@@ -5,3 +5,4 @@ PICM-*
 __pycache__/
 backend/
 check*.cjs
+private-library/

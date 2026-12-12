@@ -22,7 +22,10 @@ function sheet(title,body){
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
 }
-modal.onclose=()=>document.body.append($('[role=status]'))
+modal.onclose=()=>{
+ document.body.append($('[role=status]'))
+ if(mediaUrl){URL.revokeObjectURL(mediaUrl);mediaUrl=''}
+}
 async function sync(data={},key=code){
  const id=++serial
  const r=await fetch(api,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)})
@@ -30,6 +33,76 @@ async function sync(data={},key=code){
  if(!r.ok)throw Error(value)
  if(id===serial)user=value
 }
+let step=0,mediaUrl=''
+function guide(){
+ const first=step===1
+ main.innerHTML=`<section class="guide"><small>REVIEWER GUIDE · ${step} / 2</small>
+ <h1>${first?'Which papers count?':'The planned abstract'}</h1>
+ ${first?`<article><h2>Include</h2><p>Look for adults with permanent RV pacing, including leadless devices. Mixed groups need separate adult RV results.</p>
+ <p>Does a surface ECG feature, alone or in a model, relate to <b>that patient’s</b> new PICM, LV systolic dysfunction or LVEF decline? A single table comparing QRS in patients with and without PICM counts.</p>
+ <p><b>Prognosis</b> means the ECG came first. Choose <b>companion</b> for concurrent, later or uncertain ECG timing.</p></article>
+ <article><h2>Exclude</h2><p>Choose the first applicable reason in this order.</p><ol>${reasons.map(r=>'<li>'+r+'</li>').join('')}</ol>
+ <p>Group averages across pacing arms, an intracardiac signal alone or heart failure admission alone do not qualify.</p></article>
+ <p><b>Maybe</b> means the report can’t settle eligibility. Note what’s missing. Use Criteria for the full rules.</p>`:
+ `<article><h2>ECG predictors of pacing-induced cardiomyopathy after right ventricular pacing</h2>
+ <p><b>Background.</b> Can the surface ECG help identify which patients will develop PICM after permanent RV pacing?</p>
+ <p><b>Objective.</b> Identify predictive ECG features, how well they distinguish outcomes and how reliable the evidence is.</p>
+ <p><b>Methods.</b> Rapid review of PubMed through 25 November 2026 plus citation searches. Group studies by ECG timing and assess study bias and model validation.</p>
+ <p><b>Results to report.</b> Summarise study and patient counts, PICM definitions, associations and discrimination for native, first paced and later ECGs. Report concurrent findings separately.</p>
+ <p><b>Conclusion to address.</b> Which features have evidence for prediction in independent patients? Where is validation still needed?</p></article>
+ <article><h2>As you screen</h2><p>Find when the ECG was recorded and where it was tested against the LV outcome. Look for QRS duration and area, but retain other eligible ECG features and null findings.</p></article>`}
+ <div class="row">${first?'':btn('guide',icon('back')+'Back','light')}${btn(first?'outline':'begin',first?'Planned abstract '+icon('right'):papers.length?'Return to screening':'Start screening','black wide')}</div><div id="fallback"></div></section>`
+}
+async function resource(action,extra={}){
+ const response=await fetch(api,{method:'POST',headers:{Authorization:'Bearer '+code,'Content-Type':'application/json'},body:JSON.stringify({action,...extra}),signal:AbortSignal.timeout(75000)})
+ if(!response.ok)throw Error(await response.json().catch(()=>'Unable to open this resource.'))
+ return action==='pdf'?response.blob():response.json()
+}
+async function begin(){
+ if(papers.length){step=0;render();return}
+ const button=$('[data-act=begin]'),key=code
+ button.disabled=true;button.textContent='Opening library…'
+ try{
+ const data=await resource('library')
+ if(code!==key||step!==2)return
+ if(!Array.isArray(data)||data.length!==114)throw Error('Incomplete review file.')
+ papers=data;step=0;start();window.scrollTo(0,0)
+ }catch(err){
+ if(!button.isConnected)return
+ button.disabled=false;button.textContent='Retry library'
+ $('#fallback').innerHTML=`<p>${esc(err.message)}</p>${btn('load','Use private JSON file','light wide')}`
+ }
+}
+async function pdf(p){
+ sheet('Original PDF',`<p>${esc(p.title)}</p><div id="pdf">Opening private PDF…</div>`)
+ const box=$('#pdf')
+ try{
+ const blob=await resource('pdf',{pmid:p.pmid})
+ if(!box.isConnected||!modal.open)return
+ mediaUrl=URL.createObjectURL(blob)
+ box.innerHTML=`<a class="pdfLink" href="${mediaUrl}" target="_blank" rel="noopener">Open full screen ↗</a><iframe title="Original PDF" src="${mediaUrl}"></iframe>`
+ }catch(err){box.textContent=err.message}
+}
+function ask(p){
+ sheet('Ask ChatGPT',`<small>${esc(p.first_author)} · ${p.year}</small>
+ <p>${esc(p.title)}</p><form id="ask"><textarea aria-label="Question" required maxlength="600" rows="3" placeholder="What evidence links paced QRS to later LVEF decline?"></textarea>
+ ${['When was the ECG measured relative to PICM?','Is there a patient-level ECG–outcome analysis within the RV group?','How was new LV dysfunction defined?'].map(q=>btn('suggest',q,'suggest')).join('')}
+ <p class="muted">Asking sends this paper’s extracted text and your question to OpenAI. Leave out private details. Check figures in the PDF.</p>
+ <button class="black wide">Find evidence ${icon('spark')}</button></form><div id="answer"></div>`)
+ const form=$('#ask'),input=form.querySelector('textarea'),box=$('#answer'),b=form.querySelector('.black')
+ form.onsubmit=async e=>{
+ e.preventDefault();if(!input.value.trim())return
+ b.disabled=true;input.readOnly=true;box.textContent='Searching the paper…'
+ try{
+ const data=await resource('ask',{pmid:p.pmid,question:input.value.trim()})
+ if(!form.isConnected)return
+ box.innerHTML=`<h3>AI answer</h3><p>${esc(data.answer)}</p>${data.quotes.length?'<small>VERIFIED TEXT · TAP TO LOCATE</small>':'<p>No exact passage verified. Check the original.</p>'}${data.quotes.map(q=>btn('locate',esc(q),'quote')).join('')}`
+ box.scrollIntoView({block:'nearest'})
+ }catch(err){box.textContent=err.message}
+ finally{b.disabled=false;input.readOnly=false}
+ }
+}
+
 function start(){
  i=papers.findIndex(p=>!mine(p))
  if(i<0)i=0
@@ -37,13 +110,14 @@ function start(){
 }
 function render(){
  $('#avatar').innerHTML=user?esc(user.name.slice(0,2).toUpperCase()):icon('user')
+ if(user&&step)return guide()
  if(!user||!papers.length){
  main.innerHTML=`<section class="intro"><small>RAPID SYSTEMATIC REVIEW</small><h1>Full-text screening</h1><p>Which surface ECG features predict pacing-induced cardiomyopathy after right ventricular pacing?</p>
  <article>${user?`<h2>Welcome, ${esc(user.name)}</h2><p>Open the private review file on this device to see the 114 papers and AI suggestions.</p>${btn('load','Open review file '+icon('right'),'black wide')}<p class="muted">The file stays in this tab. Reopen it after a refresh.</p>`:
- `<h2>Reviewer sign-in</h2><form id="login"><label>Reviewer code<input required type="password" id="code" autocomplete="current-password" placeholder="Enter your private code"></label><label>Your name <span>· First sign-in only</span><input id="name" autocomplete="username" maxlength="40" placeholder="Name shown to co-authors"></label><button class="black wide">Continue ${icon('right')}</button></form><p class="muted">Use your personal code and the private review file supplied by the review lead.</p>`}</article></section>`
+ `<h2>Reviewer sign-in</h2><form id="login"><label>Reviewer code<input required type="password" id="code" autocomplete="current-password" placeholder="Enter your private code"></label><label>Your name <span>· First sign-in only</span><input id="name" autocomplete="username" maxlength="40" placeholder="Name shown to co-authors"></label><button class="black wide">Continue ${icon('right')}</button></form><p class="muted">Enter your personal code to open the reviewer guide and private library.</p>`}</article></section>`
  if($('#login'))$('#login').onsubmit=async e=>{
- e.preventDefault();const key=$('#code').value.trim(),b=$('#login button');b.disabled=true
- try{await sync({name:$('#name').value.trim()},key);code=key;render()}catch(err){toast(err.message);b.disabled=false}
+ e.preventDefault();const key=$('#code').value.trim().toLowerCase().replace(/\s+/g,'-'),b=$('#login button');b.disabled=true
+ try{await sync({name:$('#name').value.trim()},key);code=key;step=1;render();window.scrollTo(0,0)}catch(err){toast(err.message);b.disabled=false}
  }
  return
  }
@@ -61,6 +135,7 @@ function card(){
  <div class="row"><small>REPORT ${String(i+1).padStart(3,'0')} / ${papers.length}</small><div class="row"><button data-act="back" aria-label="Previous report">${icon('back')}</button><button data-act="next" aria-label="Next report">${icon('next')}</button></div></div>
  <h2>${esc(p.title)}</h2><p class="citation"><b>${esc(p.first_author)} et al.</b> · ${esc(p.year)}<br>${esc(p.journal)}</p>
  <div class="row links">${btn('read',icon('book')+'Full text','black')}${p.abstract?btn('abstract','Abstract','light'):''}<a target="_blank" rel="noreferrer" href="https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/">PubMed ↗</a></div>
+ ${local?'':`<div class="row extras">${btn('pdf','Original PDF ↗','light')}${btn('ask',icon('spark')+'Ask ChatGPT','light')}</div>`}
  ${v?`<p class="saved">You · ${esc(label(v))} · ${match(p,v)?'Agrees with AI':'Differs from AI'}</p>`:''}
  ${ai(p,!!v)}
  <textarea id="draft" rows="2" maxlength="3000" placeholder="Add a note or reason…" aria-label="Reviewer note">${esc(sessionStorage[draftKey()]??v?.note)}</textarea></article>
@@ -148,11 +223,11 @@ function criteria(){
  <h3>Classify by timing</h3><p><b>Prognosis</b> requires ECG before the outcome. Use <b>companion</b> for concurrent, later or uncertain timing. Use <b>Maybe</b> only if eligibility cannot be settled from the report.</p>
  <h3>Exclude by the first applicable reason</h3><ol>${reasons.map(r=>'<li>'+r+'</li>').join('')}</ol><p>CRT or CSP comparisons need an eligible ECG analysis within the RV-paced group.</p>`)
 }
-function reader(p,abstract){
+function reader(p,abstract,locate=false){
  sheet(abstract?'Abstract':'Full text',`<b>${esc(p.first_author)} · ${esc(p.year)}</b> · <a target="_blank" rel="noreferrer" href="${p.doi?'https://doi.org/'+encodeURI(p.doi):'https://pubmed.ncbi.nlm.nih.gov/'+p.pmid+'/'}">Original article ↗</a>
  ${abstract?'':`<p class="muted">Extracted text may omit figures or scramble tables. Verify in the original PDF.</p><div class="row tools"><input id="find" type="search" placeholder="Find in paper"><span id="hits"></span>${btn('hit','Next','light')}</div>`}
  <div id="body"></div>`)
- const source=abstract?p.abstract:p.body.replace(/-\n\s*(?=[a-z])/g,'').replace(/\s*\n\s*\n\s*/g,'\n\n').replace(/([^\n])\n([^\n])/g,'$1 $2')
+ const source=locate?p.body.replace(/\s+/g,' '):abstract?p.abstract:p.body.replace(/-\n\s*(?=[a-z])/g,'').replace(/\s*\n\s*\n\s*/g,'\n\n').replace(/([^\n])\n([^\n])/g,'$1 $2')
  $('#body').textContent=source
  if(abstract)return
  let j=0
@@ -174,7 +249,7 @@ $('#file').onchange=async e=>{
  try{
  const data=JSON.parse(await e.target.files[0].text())
  if(!Array.isArray(data)||data.length!==114||new Set(data.map(p=>p.pmid)).size!==114||!data.every(p=>/^\d+$/.test(p.pmid)&&typeof p.body==='string'&&p.title&&[pro,comp,ex,maybe].includes(p.decision)))throw Error()
- papers=data;start()
+ papers=data;step=0;start()
  }catch{toast('Select the PICM-private.json file.')}finally{e.target.value=''}
 }
 modal.oncancel=e=>{if(busy)e.preventDefault()}
@@ -183,8 +258,18 @@ document.onclick=e=>{
  if(!a||busy)return
  if(a==='close')return modal.close()
  if(a==='criteria')return criteria()
- if(a==='profile')return sheet('Reviewer',user?`<b>${esc(user.name)} · #${user.id}</b><p>${local?'Offline preview. Decisions stay in this browser.':'Decisions and saved notes sync with the team. Unsubmitted drafts stay in this tab.'}</p>${papers.length?btn('export','Export visible reviews · CSV','light wide'):''}${local?'':btn('logout','Sign out','black wide')}`:'Sign in with your own reviewer code.')
- if(a==='logout'){serial++;code='';user=null;papers=[];tab='Screen';search='';filter='All';Object.keys(sessionStorage).filter(k=>k.startsWith('picm-draft-')).forEach(k=>sessionStorage.removeItem(k));document.body.append($('[role=status]'));modal.close();modal.innerHTML='';return render()}
+ if(a==='guide'||a==='outline'){modal.close();step=a==='guide'?1:2;render();window.scrollTo(0,0);return}
+ if(a==='begin')return begin()
+ if(a==='pdf')return pdf(current())
+ if(a==='ask')return ask(current())
+ if(a==='suggest'){const input=$('#ask textarea');if(!input.readOnly)input.value=e.target.textContent;return}
+ if(a==='locate'){
+ const quote=e.target.textContent
+ reader(current(),false,true)
+ $('#find').value=quote;$('#find').dispatchEvent(new Event('input'));$('#hitBtn').click();return
+ }
+ if(a==='profile')return sheet('Reviewer',user?`<b>${esc(user.name)} · #${user.id}</b><p>${local?'Offline preview. Decisions stay in this browser.':'Decisions and saved notes sync with the team. Unsubmitted drafts stay in this tab.'}</p>${btn('guide','Reviewer guide','light wide')}${papers.length?btn('export','Export visible reviews · CSV','light wide'):''}${local?'':btn('logout','Sign out','black wide')}`:'Sign in with your own reviewer code.')
+ if(a==='logout'){step=0;serial++;code='';user=null;papers=[];tab='Screen';search='';filter='All';Object.keys(sessionStorage).filter(k=>k.startsWith('picm-draft-')).forEach(k=>sessionStorage.removeItem(k));document.body.append($('[role=status]'));modal.close();modal.innerHTML='';return render()}
  if(a==='load')return $('#file').click()
  if(a==='export')return exportCSV()
  if(['include','exclude','maybe'].includes(a))return decide(a)
