@@ -288,7 +288,7 @@ document.onclick=e=>{
  $('#find').value=quote;$('#find').dispatchEvent(new Event('input'));$('#hitBtn').click();return
  }
  if(a==='profile')return sheet('Reviewer',user?`<b>${esc(user.name)} · #${user.id}</b><p>${local?'Offline preview. Decisions stay in this browser.':'Decisions and saved notes sync with the team. Unsubmitted drafts stay in this tab.'}</p>${btn('guide','Reviewer guide','light wide')}${papers.length?btn('export','Export visible reviews · CSV','light wide'):''}${local?'':btn('logout','Sign out','black wide')}`:'Sign in with your own reviewer code.')
- if(a==='logout'){if(typeof extractionPack!=='undefined')extractionPack=null;step=0;serial++;code='';user=null;papers=[];tab='Screen';search='';filter='All';Object.keys(sessionStorage).filter(k=>k.startsWith('picm-draft-')).forEach(k=>sessionStorage.removeItem(k));document.body.append($('[role=status]'));modal.close();modal.innerHTML='';return render()}
+ if(a==='logout'){if(typeof stopExtractionSync==='function')stopExtractionSync();if(typeof extractionPack!=='undefined')extractionPack=null;step=0;serial++;code='';user=null;papers=[];tab='Screen';search='';filter='All';Object.keys(sessionStorage).filter(k=>k.startsWith('picm-draft-')).forEach(k=>sessionStorage.removeItem(k));document.body.append($('[role=status]'));modal.close();modal.innerHTML='';return render()}
  if(a==='load')return $('#file').click()
  if(a==='export')return exportCSV()
  if(['include','exclude','maybe'].includes(a))return decide(a)

@@ -1,3 +1,4 @@
+let stopExtractionSync
 // Flat records for export, grouped cards for review. Only reviewed inclusions enter the grid.
 function standardReview(pack){
  const root=$('#view'), tabs=Object.keys(pack.tables), titles=['Study','QRS','Definition','Pacing','Confounders','Effects','Prediction','Bias','Eligibility']
@@ -35,52 +36,154 @@ function standardReview(pack){
  const missing=(p,t)=>records(p,t).filter(({r,i})=>r.some((field,c)=>field==='Not yet extracted'&&!state(p,t)[i+'-'+c]?.trim())).length
  const count=p=>titles.slice(0,8).filter((_,i)=>status(p,i)===2).length
  const value=(r,i,c,t=j)=>state(paper,t)[i+'-'+c]?.trim()||r[c]
- const dataset='picm-62-bdfcb76'
- let message='Keep this browser as a local backup. Sync before switching devices and after editing.'
- async function syncReview(){
-  const el=root.querySelector('#saveState'), button=root.querySelector('[data-act=stdsync]')
-  button.disabled=true
-  const original=JSON.stringify(cache), keyRev=key+'-'+dataset
-  let meta
-  const unchanged=()=>root.isConnected&&user?.id===1&&!paper&&JSON.stringify(cache)===original&&
-    (localStorage.getItem(key)||original)===original
-  try{
-   meta=JSON.parse(localStorage.getItem(keyRev)||'{}')
-   const remote=await resource('extractionState',{dataset})
-   if(!unchanged())throw Error('Review changed during sync. Reopen Extraction and try again.')
-   const saved=JSON.stringify(remote.payload)
-   const empty=!Object.keys(cache).some(k=>/^\d+-\d$/.test(k))
-   let rev=remote.revision
-   if(saved===original||empty&&!remote.payload){
-    message=rev?'Already synced · revision '+rev:'No corrections to sync yet.'
-   }else if(remote.payload&&(empty||original===meta.snapshot)&&rev!==(meta.rev||0)){
-    cache=remote.payload
-    if(!persist()){cache=JSON.parse(original);return}
-    message='Loaded revision '+rev
-   }else if(rev!==(meta.rev||0)){
-    throw Error('Both copies have changes. Export Excel for reconciliation. Neither copy was replaced.')
-   }else{
-    const result=await resource('extractionState',{dataset,base:rev,payload:JSON.parse(original)})
-    rev=result.revision
-    if(!unchanged())throw Error('Saved earlier edits. Reopen Extraction to check recent edits.')
-    message='Saved privately · revision '+rev
-   }
-   localStorage.setItem(keyRev,JSON.stringify({rev,snapshot:JSON.stringify(cache)}))
-   grid()
-  }catch(err){message=err.message;el.textContent=message}
-  finally{button.disabled=false}
+ const dataset='picm-62-bdfcb76', keyRev=key+'-'+dataset
+ let message='Checking saved work…', syncState='busy', pending=false, running=false
+ let stored=localStorage.getItem(key), meta=JSON.parse(localStorage.getItem(keyRev)||'{}')
+ let delay, lastWrite=0, retries=0, checked=false, stopped=false, refresh=false
+ const active=()=>!stopped&&user?.id===1
+ const notice=()=>local?'':`<div class="autosave" data-state="${syncState}"><span id="saveState" aria-live="polite">${esc(message)}</span>${btn('stdsync','Sync now','light')}</div>`
+ function show(kind,text){
+  syncState=kind;message=text
+  const el=root.querySelector('#saveState')
+  if(el){el.textContent=text;el.parentNode.dataset.state=kind}
+ }
+ function blocked(text){
+  clearTimeout(delay)
+  show('blocked',text+' Export Excel from the grid before reconciling.')
+ }
+ function sameBrowserCopy(){
+  if(localStorage.getItem(key)===stored)return true
+  blocked('Another tab changed this browser’s copy. Automatic saving paused.')
+  return false
+ }
+ function schedule(ms){
+  clearTimeout(delay)
+  delay=setTimeout(()=>syncReview(),ms)
  }
  function persist(){
-  message='Changes on this device. Sync before switching devices.'
-  try{localStorage.setItem(key,JSON.stringify(cache));return true}catch{toast('Browser storage unavailable. Export before leaving.');return false}
+  try{
+   if(!local&&!sameBrowserCopy())return false
+   const next=JSON.stringify(cache)
+   localStorage.setItem(key,next);stored=next
+   if(!local){
+    pending=true
+    if(syncState!=='blocked'){
+     if(navigator.onLine){show('busy','Saving…');schedule(550)}
+     else offline()
+    }
+   }
+   return true
+  }catch{
+   blocked('Browser storage unavailable.')
+   toast('Browser storage unavailable. Export before leaving.')
+   return false
+  }
+ }
+ function offline(){
+  if(syncState!=='blocked')show('offline','Offline · edits stay on this device. Will retry.')
+ }
+ async function request(extra={}){
+  const response=await fetch(api,{method:'POST',headers:{Authorization:'Bearer '+code,'Content-Type':'application/json'},
+   body:JSON.stringify({action:'extractionState',dataset,...extra}),signal:AbortSignal.timeout(12000)})
+  if(!response.ok){
+   const err=new Error(await response.json().catch(()=>'Unable to sync.'))
+   err.status=response.status;throw err
+  }
+  return response.json()
+ }
+ function remember(rev,snapshot){
+  meta={rev,snapshot}
+  localStorage.setItem(keyRev,JSON.stringify(meta))
+ }
+ async function syncReview(read=false){
+  if(!active())return
+  clearTimeout(delay)
+  if(read)refresh=true
+  if(running)return
+  if(!navigator.onLine)return offline()
+  running=true
+  try{
+   if(!sameBrowserCopy())return
+   if(!checked||refresh){
+    refresh=false
+    show('busy',pending?'Saving…':'Checking saved work…')
+    const remote=await request()
+    if(!active()||!sameBrowserCopy())return
+    const current=JSON.stringify(cache),saved=JSON.stringify(remote.payload)
+    const empty=!Object.keys(cache).some(k=>/^\d+-\d$/.test(k))
+    if(remote.revision<(meta.rev||0))return blocked('The server returned an older copy.')
+    if(saved===current||(!remote.payload&&empty)){
+     remember(remote.revision,current)
+    }else if(remote.payload&&(empty||current===meta.snapshot)){
+     localStorage.setItem(key,saved);stored=saved
+     cache=remote.payload
+     remember(remote.revision,saved)
+     if(root.isConnected){
+      if(paper)detail()
+      else if(root.querySelector('#stdsearch'))grid()
+     }
+    }else if(remote.revision!==(meta.rev||0)){
+     if(saved===meta.sent)remember(remote.revision,saved)
+     else return blocked('Conflict · both copies have changes. Neither was replaced.')
+    }
+    checked=true
+   }
+   const snapshot=JSON.stringify(cache)
+   if(snapshot!==meta.snapshot){
+    pending=true
+    show('busy','Saving…')
+    // Leave capacity for PDFs and other requests under the shared API limit.
+    const wait=lastWrite+1500-Date.now()
+    if(wait>0&&!document.hidden){schedule(wait);return}
+    lastWrite=Date.now()
+    // Remember the exact request so a lost acknowledgement can be reconciled.
+    meta.sent=snapshot
+    localStorage.setItem(keyRev,JSON.stringify(meta))
+    const result=await request({base:meta.rev||0,payload:JSON.parse(snapshot)})
+    if(!active()||!sameBrowserCopy())return
+    remember(result.revision,snapshot)
+   }
+   retries=0
+   pending=JSON.stringify(cache)!==meta.snapshot
+   if(pending||refresh)schedule(100)
+   else show('ok',meta.rev?'Saved ✓ · revision '+meta.rev:'Ready · autosave on')
+  }catch(err){
+   if(!active())return
+   checked=false
+   if(err.status===409){
+    if(retries++===0){schedule(150);return}
+    return blocked('Conflict · another device saved first.')
+   }
+   if(err.name==='QuotaExceededError')return blocked('Browser storage full.')
+   if(err.status>=400&&err.status<500&&err.status!==429)return blocked(err.message)
+   show('offline',navigator.onLine?'Sync delayed · edits kept here. Retrying…':'Offline · edits stay on this device. Will retry.')
+   schedule(Math.min(60000,2000*2**Math.min(5,retries++)))
+  }finally{running=false}
+ }
+ function start(){
+  if(local)return grid()
+  stopExtractionSync?.()
+  const events=new AbortController(), opts={signal:events.signal}
+  stopExtractionSync=()=>{stopped=true;events.abort();clearTimeout(delay)}
+  const resume=()=>{if(syncState!=='blocked'&&(pending||root.isConnected))syncReview(true)}
+  const flush=()=>{if(pending&&syncState!=='blocked')syncReview()}
+  window.addEventListener('online',resume,opts)
+  window.addEventListener('offline',offline,opts)
+  window.addEventListener('pagehide',flush,opts)
+  document.addEventListener('visibilitychange',()=>document.hidden?flush():resume(),opts)
+  window.addEventListener('storage',e=>{
+   if(e.key===key||e.key===null)sameBrowserCopy()
+  },opts)
+  root.textContent='Checking saved extractions…'
+  syncReview(true).finally(()=>{if(active()&&root.isConnected)grid()})
  }
  function grid(){
   paper=null
   const n=queue.filter(p=>count(p)===8).length
   root.innerHTML=`<div class="row"><h2>${n} of ${queue.length} checked</h2>${btn('stdexport','Excel ↓','black')}</div>
   <progress value="${n}" max="${queue.length}"></progress>
-  <p class="muted">${queue.filter(p=>order(p)<100).length} AI drafts · 8 sections per paper · Eligibility separate<br>A dot after AI marks unextracted fields.<br>Drafts may have gaps. Check the PDF before accepting a value.<br>${local?'Changes stay in this browser. Export to keep a copy.':'Private sync is manual. Excel exports include local changes.'}</p>
-  ${local?'':btn('stdsync','Sync corrections','light')+'<p id="saveState" role="note">'+esc(message)+'</p>'}
+  <p class="muted">${queue.filter(p=>order(p)<100).length} AI drafts · 8 sections per paper · Eligibility separate<br>A dot after AI marks unextracted fields.<br>Drafts may have gaps. Check the PDF before accepting a value.<br>${local?'Changes stay in this browser. Export to keep a copy.':'Edits save automatically. Excel includes local changes.'}</p>
+  ${notice()}
   <div class="xlegend">${states.map((x,k)=>`<span class="xs${k}">${x}</span>`).join('')}</div>
   <label><input type="checkbox" id="gaps" style="width:auto"> Only papers with unextracted fields</label>
   <details><summary>Review analysis eligibility</summary><div class="fastanalysis">${queue.map((p,k)=>order(p)<100?`<button data-k="${k}" data-t="8">${name(p)}</button>`:'').join('')}</div>
@@ -154,6 +257,7 @@ function standardReview(pack){
   const gaps=missing(paper,j)
   const warnings=(pack.warnings[paper.pmid]||'').split(' · ')[0]+(gaps?' · '+gaps+' rows with missing fields here.':'')
   root.innerHTML=`<div class="row">${btn('stdgrid','‹ Grid','light')}<b>${name(paper)}</b><span class="xs${status(paper,j)}">${states[status(paper,j)]}</span></div>
+   ${notice()}
    <select id="stdtab" aria-label="Section">${tabs.map((n,t)=>`<option value="${t}" ${j===t?'selected':''}>${n} · ${states[status(paper,t)]}</option>`).join('')}</select>
    ${!entries.length?'<article>Not yet extracted.</article>':`
    <p class="xwarn">${esc(warnings)}</p>
@@ -243,13 +347,13 @@ function standardReview(pack){
    if(j===8)return grid()
    j++;return detail()
   }
-  if(a==='stdsync'&&!local)return syncReview()
+  if(a==='stdsync'&&!local)return syncReview(true)
   if(a==='stdexport'){
    b.disabled=true
    try{await exportReview(pack,queue,cache,status)}catch(err){toast(err.message)}finally{b.disabled=false}
   }
  }
- grid()
+ start()
 }
 async function exportReview(pack,queue,cache,status){
  if(queue.length!==pack.ids.length||queue.some(p=>!pack.ids.includes(p.pmid)))throw Error('Included reports have changed. Refresh the extraction dataset before exporting.')

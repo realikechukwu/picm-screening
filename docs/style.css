@@ -189,3 +189,8 @@ nav:has(button:nth-child(4)) button{padding:6px 3px;min-width:0}
 .xcard,.xpair,.xwarn,.std{overflow-wrap:anywhere}
 .xcard blockquote{max-height:35vh;overflow:auto;margin:10px 0}
 @media(max-width:420px){nav:has(button:nth-child(4)) button{font-size:13px}}
+.autosave{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:6px 10px;background:#eaf2fa;color:#244862;border-radius:10px;font-size:13px;font-weight:600}
+.autosave[data-state=ok]{color:#13624f;background:#e8f6ef}
+.autosave[data-state=offline],.autosave[data-state=blocked]{background:#fff1d9;color:#803d09}
+.autosave button{white-space:nowrap;font-size:13px;padding:6px 10px;min-height:34px}
+.autosave[data-state=busy] button{visibility:hidden}
