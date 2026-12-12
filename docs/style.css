@@ -31,20 +31,18 @@ h2{font-size:25px;letter-spacing:-.75px;line-height:1.22}
 #paper h2{margin:10px 0 12px}
 .citation{color:var(--gray);font-size:15px}
 .citation b{color:#222}
-.links{justify-content:flex-start;margin:22px 0;gap:10px}
+.links button{flex:1;padding:0 5px;min-height:46px}
+.links{margin:22px 0;gap:10px}
 .black,.light{padding:0 16px}
 .light{background:#f1f1f3}
 .black,.decisions button.black{background:#111;color:white;border-color:#111}
 a{color:inherit;text-underline-offset:3px}
-.links a{margin-left:auto;font-size:14px;font-weight:500;text-decoration:none}
 details{border-block:1px solid var(--line);margin:18px 0}
 summary{list-style:none;min-height:57px;font-size:15px;font-weight:600}
 summary::-webkit-details-marker{display:none}
 summary:after{content:"";width:7px;height:7px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 4px 4px}
 details[open] summary:after{transform:rotate(225deg);margin-top:8px}
 summary span{margin-left:auto;color:transparent;font-size:0}
-summary span:before{content:"Reveal";color:var(--gray);font-size:13px;font-weight:500}
-details[open] span:before{content:"Hide"}
 .inside,.item p,.saved{font-size:15px;line-height:1.55}
 .inside{padding-bottom:16px}
 .inside p,.item p{margin:8px 0}
@@ -90,12 +88,11 @@ input[type=radio]{width:18px;accent-color:black}
  header .row{height:60px;gap:14px}.heading{margin:20px 0 10px}h1{font-size:29px}h2{font-size:22px}nav{margin:16px 0 12px}
  article,dialog{padding-inline:17px;padding-bottom:17px;border-radius:20px}
  #paper{padding-top:6px}#paper h2{margin-top:5px}.links{margin:16px 0;gap:6px}
- .links button,.links a{font-size:13px}.links button{padding:0 11px}
  .decisions button{min-height:51px;font-size:14px;gap:4px}
  .intro{margin:6vh auto}.brand{font-size:17px}
  details{margin:14px 0}summary{min-height:51px}
 }
-@media(max-width:370px){.links svg,.decisions svg{display:none}.heading span,.links a{font-size:12px}}
+@media(max-width:370px){.decisions svg{display:none}.heading span{font-size:12px}}
 [hidden]{display:none!important}
 .guide{margin:24px auto 50px}
 .guide h1{margin:6px 0 20px}
@@ -105,8 +102,6 @@ input[type=radio]{width:18px;accent-color:black}
 .guide .row{align-items:baseline}
 .guide .light{flex-shrink:0}
 .guide li:first-letter{text-transform:uppercase}
-.extras button{flex:1;font-size:14px;padding:0 5px}
-.extras{margin:-4px 0 16px}
 .suggest,.quote{font-size:14px;text-align:left;justify-content:start;line-height:1.45;border-bottom:1px solid var(--line);padding:10px 4px;width:100%}
 .quote{font-weight:400;font-size:16px;border-left:3px solid black;padding:12px;margin:12px 0;background:#f6f6f7}
 #answer{margin-top:15px}
@@ -124,7 +119,6 @@ iframe{width:100%;height:60dvh;border:0}
 .reminders details{margin:0;border:none}
 .reminders details+details{border-top:1px solid var(--line)}
 .reminders summary{min-height:44px}
-.reminders summary span:before{content:none}
 .reminders .inside p{margin:10px 0}
 .reminders h2,.reminders h3{font-size:16px;letter-spacing:0;margin:6px 0}
 .reminders li:first-letter{text-transform:uppercase}

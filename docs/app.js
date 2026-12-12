@@ -5,7 +5,7 @@ let papers=local?JSON.parse($('#pack').textContent):[], user=local?{name:'Previe
 let code='',i=0,tab='Screen',filter='All',search='',busy=false,serial=0
 const reasons=['design ineligible','population ineligible','no eligible ECG predictor','no ECG-outcome analysis','outcome ineligible','CSP/CRT response only']
 const [pro,comp,ex,maybe]=['Include prognosis','Include companion','Exclude','Awaiting clarification']
-const paths={user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 7 0 0 1 16 0',back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',close:'M6 6l12 12M6 18L18 6',yes:'M4 12l5 5L20 6',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',spark:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2v6m-3-3h6',up:'M12 16V2M6 8l6-6 6 6M4 14v7h16v-7',right:'M3 12h17m-7-7 7 7-7 7',lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3',maybe:'M8 8a4 4 0 1 1 6 3.5Q12 13 12 15M12 19v.5'}
+const paths={user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 7 0 0 1 16 0',back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',close:'M6 6l12 12M6 18L18 6',yes:'M4 12l5 5L20 6',up:'M12 16V2M6 8l6-6 6 6M4 14v7h16v-7',right:'M3 12h17m-7-7 7 7-7 7',lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3',maybe:'M8 8a4 4 0 1 1 6 3.5Q12 13 12 15M12 19v.5'}
 const icon=k=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn=(a,t,c='')=>`<button type="button" class="${c}" data-act="${a}">${t}</button>`
@@ -54,7 +54,7 @@ function reminders(){
    `<details><summary>${title}<span></span></summary><div class="inside">${text}</div></details>`).join('')+'</div>'
 }
 function brief(p){
- if(!p.abstract)return '<p class="muted">No PubMed abstract available. See the full text.</p>'
+ if(!p.abstract)return '<p class="muted">No abstract available.</p>'
  if(!p.brief)return btn('abstract',esc(p.abstract),'snippet')
  return '<div class="brief">'+p.brief.map((line,n)=>line?
  `<button type="button" data-act="expand" aria-expanded="false"><b>${['Intro','Methods','Findings'][n]}</b><span>${esc(line)}</span></button>`:'').join('')+'</div>'
@@ -94,7 +94,7 @@ async function begin(){
  }
 }
 async function pdf(p){
- sheet('Original PDF',`<p>${esc(p.title)}</p><div id="pdf">Opening private PDF…</div>`)
+ sheet('Full text',`<p>${esc(p.title)}</p><div id="pdf">Opening private PDF…</div>`)
  const box=$('#pdf')
  try{
  const blob=await resource('pdf',{pmid:p.pmid})
@@ -108,7 +108,7 @@ function ask(p){
  <p>${esc(p.title)}</p><form id="ask"><textarea aria-label="Question" required maxlength="600" rows="3" placeholder="What evidence links paced QRS to later LVEF decline?"></textarea>
  ${['When was the ECG measured relative to PICM?','Is there a patient-level ECG–outcome analysis within the RV group?','How was new LV dysfunction defined?'].map(q=>btn('suggest',q,'suggest')).join('')}
  <p class="muted">Asking sends this paper’s extracted text and your question to OpenAI. Leave out private details. Check figures in the PDF.</p>
- <button class="black wide">Find evidence ${icon('spark')}</button></form><div id="answer"></div>`)
+ <button class="black wide">Find evidence</button></form><div id="answer"></div>`)
  const form=$('#ask'),input=form.querySelector('textarea'),box=$('#answer'),b=form.querySelector('.black')
  form.onsubmit=async e=>{
  e.preventDefault();if(!input.value.trim())return
@@ -134,7 +134,7 @@ function render(){
  if(user&&step)return guide()
  if(!user||!papers.length){
  main.innerHTML=`<section class="intro"><small>RAPID SYSTEMATIC REVIEW</small><h1>Full-text screening</h1><p>Which surface ECG features predict pacing-induced cardiomyopathy after right ventricular pacing?</p>
- <article>${user?`<h2>Welcome, ${esc(user.name)}</h2><p>Open the private review file on this device to see the 114 papers and AI suggestions.</p>${btn('load','Open review file '+icon('right'),'black wide')}<p class="muted">The file stays in this tab. Reopen it after a refresh.</p>`:
+ <article>${user?`<h2>Welcome, ${esc(user.name)}</h2><p>Open the private review file on this device to see the 114 papers and AI verdicts.</p>${btn('load','Open review file '+icon('right'),'black wide')}<p class="muted">The file stays in this tab. Reopen it after a refresh.</p>`:
  `<h2>Reviewer sign-in</h2><form id="login"><label>Reviewer code<input required type="password" id="code" autocomplete="current-password" placeholder="Enter your private code"></label><label>Your name <span>· First sign-in only</span><input id="name" autocomplete="username" maxlength="40" placeholder="Name shown to co-authors"></label><button class="black wide">Continue ${icon('right')}</button></form><p class="muted">Enter your personal code to open the reviewer guide and private library.</p>`}</article></section>`
  if($('#login'))$('#login').onsubmit=async e=>{
  e.preventDefault();const key=$('#code').value.trim().toLowerCase().replace(/\s+/g,'-'),b=$('#login button');b.disabled=true
@@ -148,15 +148,14 @@ function render(){
  if(tab==='Screen')card();else library()
 }
 function ai(p,open=false){
- return `<details ${open?'open':''}><summary>${icon('spark')} AI suggestion <span></span></summary><div class="inside"><b>${esc(p.decision)}${p.decision===ex?' · '+esc(p.primary_exclusion_reason):''}</b><p>${esc(p.reviewer_note)}</p>${p.supporting_quote?`<blockquote>“${esc(p.supporting_quote)}”</blockquote>`:''}<small>Claude · 9 Dec 2026 · Verify against the paper</small></div></details>`
+ return `<details ${open?'open':''}><summary>AI verdict on paper<span></span></summary><div class="inside"><b>${esc(p.decision)}${p.decision===ex?' · '+esc(p.primary_exclusion_reason):''}</b><p>${esc(p.reviewer_note)}</p>${p.supporting_quote?`<blockquote>“${esc(p.supporting_quote)}”</blockquote>`:''}<small>Claude · 9 Dec 2026 · Verify against the paper</small></div></details>`
 }
 function card(){
  const p=current(),v=mine(p)
  $('#view').innerHTML=`<article id="paper">
  <div class="row"><small>${p.priority<3?'CHECK FIRST':'REPORT'} · ${String(i+1).padStart(3,'0')} / ${papers.length}</small><div class="row"><button data-act="back" aria-label="Previous report">${icon('back')}</button><button data-act="next" aria-label="Next report">${icon('next')}</button></div></div>
  <h2>${esc(p.title)}</h2>${brief(p)}<p class="citation"><b>${esc(p.first_author)} et al.</b> · ${esc(p.year)}<br>${esc(p.journal)}</p>
- <div class="row links">${btn('read',icon('book')+'Full text','black')}${p.abstract?btn('abstract','Abstract','light'):''}<a target="_blank" rel="noreferrer" href="https://pubmed.ncbi.nlm.nih.gov/${p.pmid}/">PubMed ↗</a></div>
- ${local?'':`<div class="row extras">${btn('pdf','Original PDF ↗','light')}${btn('ask',icon('spark')+'Ask ChatGPT','light')}</div>`}
+ <div class="row links">${btn(local?'read':'pdf','Full text','black')}${local?'':btn('ask','Ask ChatGPT','light')}</div>
  ${v?`<p class="saved">You · ${esc(label(v))} · ${match(p,v)?'Agrees with AI':'Differs from AI'}</p>`:''}
  ${ai(p,!!v)}
  <textarea id="draft" rows="2" maxlength="3000" placeholder="Add a note or reason…" aria-label="Reviewer note">${esc(sessionStorage[draftKey()]??v?.note)}</textarea></article>
