@@ -93,28 +93,30 @@ async function begin(){
  $('#fallback').innerHTML=`<p>${esc(err.message)}</p>${btn('load','Use private JSON file','light wide')}`
  }
 }
-async function pdf(p){
+async function pdf(p,page=1){
  sheet('Full text',`<p>${esc(p.title)}</p><div id="pdf">Opening private PDF…</div>`)
  const box=$('#pdf')
  try{
- const blob=await resource('pdf',{pmid:p.pmid})
+ const blob=p.pilotPdf && local ? new Blob([Uint8Array.from(atob(p.pilotPdf),c=>c.charCodeAt(0))],{type:'application/pdf'}) : await resource('pdf',{pmid:p.pmid})
  if(!box.isConnected||!modal.open)return
  mediaUrl=URL.createObjectURL(blob)
- box.innerHTML=`<a class="pdfLink" href="${mediaUrl}" target="_blank" rel="noopener">Open full screen ↗</a><iframe title="Original PDF" src="${mediaUrl}"></iframe>`
+ box.innerHTML=`<a class="pdfLink" href="${mediaUrl}#page=${page}" target="_blank" rel="noopener">Open full screen ↗</a><iframe title="Original PDF" src="${mediaUrl}#page=${page}"></iframe>`
  }catch(err){box.textContent=err.message}
 }
-function ask(p){
+function ask(p,section=''){
+ const prompts=section?['Check '+section+' against the original. Which values and units are printed? Quote the table or methods.','What are the group sizes, means, spread type and ECG timing for PICM versus no PICM?','Which adjusted and unadjusted QRS estimates are reported? Include scale, CI and model covariates.']:['When was the ECG measured relative to PICM?','Is there a patient-level ECG–outcome analysis within the RV group?','How was new LV dysfunction defined?']
  sheet('Ask ChatGPT',`<small>${esc(p.first_author)} · ${p.year}</small>
  <p>${esc(p.title)}</p><form id="ask"><textarea aria-label="Question" required maxlength="600" rows="3" placeholder="What evidence links paced QRS to later LVEF decline?"></textarea>
- ${['When was the ECG measured relative to PICM?','Is there a patient-level ECG–outcome analysis within the RV group?','How was new LV dysfunction defined?'].map(q=>btn('suggest',q,'suggest')).join('')}
+ ${prompts.map(q=>btn('suggest',q,'suggest')).join('')}
  <p class="muted">Asking sends this paper’s extracted text and your question to OpenAI. Leave out private details. Check figures in the PDF.</p>
  <button class="black wide">Find evidence</button></form><div id="answer"></div>`)
+ modal.dataset.askPmid=p.pmid
  const form=$('#ask'),input=form.querySelector('textarea'),box=$('#answer'),b=form.querySelector('.black')
  form.onsubmit=async e=>{
  e.preventDefault();if(!input.value.trim())return
  b.disabled=true;input.readOnly=true;box.textContent='Searching the paper…'
  try{
- const data=await resource('ask',{pmid:p.pmid,question:input.value.trim()})
+ const data=await resource('ask',{pmid:p.pmid,question:input.value.trim(),...(section?{section}:{})})
  if(!form.isConnected)return
  box.innerHTML=`<h3>AI answer</h3><p>${esc(data.answer)}</p>${data.quotes.length?'<small>VERIFIED TEXT · TAP TO LOCATE</small>':'<p>No exact passage verified. Check the original.</p>'}${data.quotes.map(q=>btn('locate',esc(q),'quote')).join('')}`
  box.scrollIntoView({block:'nearest'})
@@ -144,8 +146,8 @@ function render(){
  }
  const done=papers.filter(mine).length
  main.innerHTML=`<div class="row heading"><h1>Screening</h1><span><b>${done}</b> / ${papers.length} reviewed</span></div><progress value="${done}" max="${papers.length}"></progress>
- <nav>${['Screen','Papers','Compare'].map(t=>btn(t,t,t===tab?'selected':'')).join('')}</nav><div id="view"></div>`
- if(tab==='Screen')card();else library()
+ <nav>${['Screen','Papers','Compare',...(user.id===1?['PICM Extraction']:[])].map(t=>btn(t,t,t===tab?'selected':'')).join('')}</nav><div id="view"></div>`
+ if(tab==='PICM Extraction') extraction();else if(tab==='Screen')card();else library()
 }
 function ai(p,open=false){
  return `<details ${open?'open':''}><summary>AI verdict on paper<span></span></summary><div class="inside"><b>${esc(p.decision)}${p.decision===ex?' · '+esc(p.primary_exclusion_reason):''}</b><p>${esc(p.reviewer_note)}</p>${p.supporting_quote?`<blockquote>“${esc(p.supporting_quote)}”</blockquote>`:''}<small>Claude · 9 Dec 2026 · Verify against the paper</small></div></details>`
@@ -282,16 +284,16 @@ document.onclick=e=>{
  if(a==='suggest'){const input=$('#ask textarea');if(!input.readOnly)input.value=e.target.textContent;return}
  if(a==='locate'){
  const quote=e.target.textContent
- reader(current(),false,true)
+ reader(papers.find(p=>p.pmid===modal.dataset.askPmid)||current(),false,true)
  $('#find').value=quote;$('#find').dispatchEvent(new Event('input'));$('#hitBtn').click();return
  }
  if(a==='profile')return sheet('Reviewer',user?`<b>${esc(user.name)} · #${user.id}</b><p>${local?'Offline preview. Decisions stay in this browser.':'Decisions and saved notes sync with the team. Unsubmitted drafts stay in this tab.'}</p>${btn('guide','Reviewer guide','light wide')}${papers.length?btn('export','Export visible reviews · CSV','light wide'):''}${local?'':btn('logout','Sign out','black wide')}`:'Sign in with your own reviewer code.')
- if(a==='logout'){step=0;serial++;code='';user=null;papers=[];tab='Screen';search='';filter='All';Object.keys(sessionStorage).filter(k=>k.startsWith('picm-draft-')).forEach(k=>sessionStorage.removeItem(k));document.body.append($('[role=status]'));modal.close();modal.innerHTML='';return render()}
+ if(a==='logout'){if(typeof extractionPack!=='undefined')extractionPack=null;step=0;serial++;code='';user=null;papers=[];tab='Screen';search='';filter='All';Object.keys(sessionStorage).filter(k=>k.startsWith('picm-draft-')).forEach(k=>sessionStorage.removeItem(k));document.body.append($('[role=status]'));modal.close();modal.innerHTML='';return render()}
  if(a==='load')return $('#file').click()
  if(a==='export')return exportCSV()
  if(['include','exclude','maybe'].includes(a))return decide(a)
  if(['read','abstract'].includes(a))return reader(current(),a==='abstract')
- if(['Screen','Compare','Papers'].includes(a)){tab=a;search='';filter='All'}
+ if(['Screen','Compare','Papers','PICM Extraction'].includes(a)){tab=a;search='';filter='All'}
  else if(a.startsWith('go-')){i=Number(a.slice(3));tab='Screen'}
  else if(a==='next'||a==='back')i=(i+(a==='next'?1:-1)+papers.length)%papers.length
  else return
