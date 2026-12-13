@@ -32,7 +32,12 @@ function standardReview(pack){
  const name=p=>esc(p.first_author)+' '+p.year
  const records=(p,t)=>pack.tables[tabs[t]].map((r,i)=>({r,i})).filter(x=>x.i&&x.r[1]===p.pmid)
  const state=(p,t)=>cache[p.pmid+'-'+t]||{}
- const status=(p,t)=>state(p,t).status||(order(p)<100?1:0)
+ const version=(p,t)=>pack.reviewVersions?.[p.pmid+'-'+t]
+ const status=(p,t)=>{
+  const saved=state(p,t)
+  if(saved.status===2&&version(p,t)&&saved.reviewVersion!==version(p,t))return 1
+  return saved.status||(order(p)<100?1:0)
+ }
  const missing=(p,t)=>records(p,t).filter(({r,i})=>r.some((field,c)=>field==='Not yet extracted'&&!state(p,t)[i+'-'+c]?.trim())).length
  const count=p=>titles.slice(0,8).filter((_,i)=>status(p,i)===2).length
  const value=(r,i,c,t=j)=>state(paper,t)[i+'-'+c]?.trim()||r[c]
@@ -268,7 +273,7 @@ function standardReview(pack){
    ${entries.map(assessment).join('')}`:main.map(card).join('')}
    ${extra.length?`<details><summary>Additional results (${extra.reduce((a,b)=>a+b[1].length,0)})</summary>${extra.map(card).join('')}</details>`:''}
    ${Object.entries(models).map(([model,xs])=>`<details><summary>Adjustment · ${esc(model)}</summary><p>Shared across this model. NA excludes the predictor itself.</p>${head.map((k,c)=>{const x=xs.find(y=>y.r[c]!=='NA');return c>=21&&c<=29&&x?input(x,c,true):''}).join('')}</details>`).join('')}
-   <label>Reviewer note<textarea id="stdnote">${esc(v.note)}</textarea></label>
+   <label>Reviewer note<textarea id="stdnote">${esc(v.note??entries[0]?.r.at(-2))}</textarea></label>
    <div class="decisions">${btn('stdquery','Query','light')}${btn('stdcheck',j===8?'Checked':'Checked & next','black')}</div>`}`
   $('#stdtab').onchange=e=>{j=+e.target.value;detail()}
   root.oninput=e=>{
@@ -343,6 +348,7 @@ function standardReview(pack){
     }
    }
    r.status=a==='stdquery'?3:2
+   if(version(paper,j))r.reviewVersion=version(paper,j)
    if(!persist())return
    if(j===8)return grid()
    j++;return detail()
@@ -383,7 +389,7 @@ async function exportReview(pack,queue,cache,status){
     if(y){changes.push(table[0][c]+' ['+x+'] → '+y);update(c,y)}
    })
    if(v.status)update(r.length-3,['Not started','AI extracted','Checked by me','Query'][status(p,t)])
-   if(v.note)update(r.length-2,v.note)
+   if(v.note!==undefined)update(r.length-2,v.note)
    if(changes.length)update(r.length-1,changes.join('\n'))
    if(changes.length||v.note){
     const row=cells.get('B'+(k+6)).parentNode
